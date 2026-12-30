@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86-64
+            os: windows-latest
+          - name: Linux x86-64
+            os: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache build directory
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: ${{ runner.os }}-build-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'vcpkg.json') }}
+          restore-keys: |
+            ${{ runner.os }}-build-
+
+      - name: Cache compiler output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ccache
+            ~/AppData/Local/ccache
+          key: ${{ runner.os }}-ccache-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-
+
+      - name: Build
+        shell: bash
+        run: |
+          if [ -f CMakeLists.txt ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+            cmake --build build --config Release --parallel
+          else
+            echo "No build definition yet. Design phase, verification only."
+          fi
+
+      - name: Test
+        shell: bash
+        run: |
+          if [ -f build/CTestTestfile.cmake ] || [ -f build/Release/CTestTestfile.cmake ]; then
+            ctest --test-dir build -C Release --output-on-failure
+          else
+            echo "No tests yet."
+          fi
